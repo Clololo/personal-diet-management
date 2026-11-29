@@ -892,7 +892,14 @@ private fun AddFoodDialog(model: AppState) {
     val entryCategories = listOf("全部", "成品菜", "食材", "调料", "水果", "饮品", "补剂")
     val selectedCategory = entryCategories[categoryIndex]
     val categoryFoods = model.allFoods.filter { food -> selectedCategory == "全部" || FoodKind.of(food).label == selectedCategory }
-    val searchResults = FoodSearch.search(categoryFoods, query, model.favorites.toSet(), model.recentFoodIds)
+    val mealHistoryFrequency = MealHistoryRules.frequency(model.entriesAllDates(), meal)
+    val searchResults = FoodSearch.search(
+        foods = categoryFoods,
+        query = query,
+        favorites = model.favorites.toSet(),
+        recent = model.recentFoodIds,
+        mealFrequency = mealHistoryFrequency,
+    )
     Dialog(onDismissRequest = {
         model.adding = false
         model.editing = null
