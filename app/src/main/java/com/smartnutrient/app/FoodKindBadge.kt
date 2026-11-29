@@ -22,6 +22,7 @@ internal fun FoodKindBadge(food: FoodItem, modifier: Modifier = Modifier) {
         FoodKind.FRUIT -> Color(0xFFFFC46B)
         FoodKind.DRINK -> Color(0xFF7BC8FF)
         FoodKind.SUPPLEMENT -> Color(0xFFC9A7FF)
+        FoodKind.SPECIAL -> Alert
     }
     Text(
         kind.label,

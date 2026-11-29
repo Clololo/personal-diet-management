@@ -45,8 +45,8 @@ class PrototypeBehaviorTest {
 }
 class FoodKindTest {
     @Test
-    fun labelsUseExactlyTheFiveUserFacingKinds() {
-        assertEquals(setOf("成品菜", "食材", "调料", "水果", "饮品", "补剂"), FoodKind.entries.map { it.label }.toSet())
+    fun labelsUseExactlyTheSevenUserFacingKinds() {
+        assertEquals(setOf("成品菜", "食材", "调料", "水果", "饮品", "补剂", "特殊食物"), FoodKind.entries.map { it.label }.toSet())
         val catalog = EntryFoodCatalog.items
         assertEquals(FoodKind.DISH, FoodKind.of(catalog.first { it.name == "番茄炒蛋" }))
         assertEquals(FoodKind.INGREDIENT, FoodKind.of(catalog.first { it.name == "鸡胸肉" }))

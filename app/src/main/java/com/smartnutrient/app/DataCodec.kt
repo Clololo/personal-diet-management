@@ -309,11 +309,13 @@ object DataCodec {
             payload.ignoredRecommendationNames.size <= 100
     }
 
-    private fun isValidLog(log: BackupLog, schemaVersion: Int = CURRENT_SCHEMA): Boolean =
-        log.id >= 0 && log.grams in 0.01..10000.0 && Meal.entries.any { it.name == log.meal } &&
+    private fun isValidLog(log: BackupLog, schemaVersion: Int = CURRENT_SCHEMA): Boolean {
+        val meal = Meal.entries.firstOrNull { it.name == log.meal } ?: return false
+        return log.id >= 0 && log.grams in 0.01..10000.0 &&
             OilLevel.entries.any { it.name == log.oil } && SaltLevel.entries.any { it.name == log.salt } &&
-            (isValidFood(log.food) || (schemaVersion == 1 && SampleFoods.items.any { it.id == log.foodId }))
-
+            ((isValidFood(log.food) && SpecialFoodRules.isSelectable(toFoodItem(log.food), meal)) ||
+                (schemaVersion == 1 && SampleFoods.items.any { it.id == log.foodId }))
+    }
     private fun isValidFood(food: BackupFood) = food.name.isNotBlank() && food.nutrients.caloriesKcal >= 0.0 &&
         food.nutrients.proteinG >= 0.0 && food.nutrients.fatG >= 0.0 && food.nutrients.carbohydrateG >= 0.0 &&
         food.nutrients.fiberG >= 0.0 && food.nutrients.sodiumMg >= 0.0 &&

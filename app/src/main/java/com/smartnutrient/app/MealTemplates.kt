@@ -23,7 +23,7 @@ data class MealTemplate(
 
 object MealTemplateRules {
     fun toLogs(template: MealTemplate, date: LocalDate, startId: Long): List<FoodLog> =
-        template.items.mapIndexed { index, item ->
+        template.items.filter { SpecialFoodRules.isSelectable(it.food, template.meal) }.mapIndexed { index, item ->
             FoodLog(startId + index, item.food, item.grams, template.meal, item.oil, item.salt)
         }
 
@@ -114,5 +114,6 @@ enum class FoodDataQuality(val label: String) {
     RECIPE_ESTIMATE("标准配方估算"),
     GENERIC_REFERENCE("泛称参考"),
     PENDING_REVIEW("待复核"),
+    USER_ENTERED("用户填写"),
 }
 

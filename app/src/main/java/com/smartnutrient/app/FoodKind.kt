@@ -7,11 +7,13 @@ enum class FoodKind(val label: String) {
     SEASONING("调料"),
     FRUIT("水果"),
     DRINK("饮品"),
-    SUPPLEMENT("补剂");
+    SUPPLEMENT("补剂"),
+    SPECIAL("特殊食物");
 
     companion object {
         fun of(food: FoodItem): FoodKind = when {
             food.category == "补剂" -> SUPPLEMENT
+            food.category == "特殊食物" -> SPECIAL
             food.category == "饮品" -> DRINK
             food.category == "水果" -> FRUIT
             food.category == "调料" -> SEASONING

@@ -23,7 +23,7 @@ object QuickFoodRules {
         limit: Int = 6,
     ): List<QuickFoodSuggestion> {
         if (limit <= 0) return emptyList()
-        val byId = foods.distinctBy { it.id }.associateBy { it.id }
+        val byId = foods.filterNot { FoodKind.of(it) == FoodKind.SPECIAL }.distinctBy { it.id }.associateBy { it.id }
         val historyCounts = allEntries.groupingBy { it.food.id }.eachCount()
         val result = linkedMapOf<Int, QuickFoodSuggestion>()
 

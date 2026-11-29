@@ -33,7 +33,7 @@ data class WeeklySummary(
 object MealRules {
     fun copyMeal(source: List<FoodLog>, from: Meal, to: Meal, startId: Long): List<FoodLog> {
         if (from == to) return emptyList()
-        return source.filter { it.meal == from }.mapIndexed { index, log ->
+        return source.filter { it.meal == from && SpecialFoodRules.isSelectable(it.food, to) }.mapIndexed { index, log ->
             log.copy(id = startId + index, meal = to)
         }
     }

@@ -72,11 +72,24 @@ private fun SmartNutrientApp() {
                 Tab.PROFILE -> ProfileScreen(model, Modifier.padding(padding))
             }
         }
-        if (model.adding || model.editing != null) AddFoodDialog(model)
         if (model.addingCustom) CustomFoodDialog(model, onDismiss = { model.addingCustom = false }) {
             model.addCustomFood(it)
             model.addingCustom = false
         }
+        if (model.adding || model.editing != null) AddFoodDialog(model)
+        if (model.addingSpecial || model.editingSpecial != null) SpecialFoodDialog(
+            model = model,
+            onDismiss = {
+                model.addingSpecial = false
+                model.editingSpecial = null
+            },
+            onSave = { input ->
+                val editing = model.editingSpecial
+                if (editing == null) model.addSpecialFood(input) else model.updateSpecialFood(editing, input)
+                model.addingSpecial = false
+                model.editingSpecial = null
+            },
+        )
         model.backupMode?.let { mode -> BackupDialog(model, mode) }
         model.confirmAction?.let { action -> ConfirmDialog(model, action) }
         model.copySourceMeal?.let { source -> CopyMealDialog(model, source) }
@@ -102,6 +115,8 @@ internal class AppState(private val store: LocalStore) {
     /** Kept for historical recipe compatibility; no primary entry point exposes it. */
     internal var addingFreeform by mutableStateOf(false)
     var addingCustom by mutableStateOf(false)
+    var addingSpecial by mutableStateOf(false)
+    var editingSpecial by mutableStateOf<FoodLog?>(null)
     var backupMode by mutableStateOf<String?>(null)
     var confirmAction by mutableStateOf<String?>(null)
     var editing by mutableStateOf<FoodLog?>(null)
@@ -128,12 +143,15 @@ internal class AppState(private val store: LocalStore) {
         adaptiveEvaluation(date).let { EnergyTarget(it.centerKcal, it.centerKcal * 0.9, it.centerKcal * 1.1) }
 
     fun add(food: FoodItem, grams: Double, meal: Meal, oil: OilLevel, salt: SaltLevel) {
+        if (!SpecialFoodRules.isSelectable(food, meal)) return
         logs[selectedDate] = selectedDay.copy(entries = selectedDay.entries + FoodLog(nextId++, food, grams, meal, oil, salt))
         noteRecent(food.id)
         persist()
     }
 
     fun update(id: Long, grams: Double, meal: Meal, oil: OilLevel, salt: SaltLevel) {
+        val existing = selectedDay.entries.firstOrNull { it.id == id } ?: return
+        if (!SpecialFoodRules.isSelectable(existing.food, meal)) return
         logs[selectedDate] = selectedDay.copy(entries = selectedDay.entries.map {
             if (it.id == id) it.copy(grams = grams, meal = meal, oil = oil, salt = salt) else it
         })
@@ -174,6 +192,27 @@ internal class AppState(private val store: LocalStore) {
 
     fun addCustomFood(food: FoodItem) {
         customFoods.add(food)
+        persist()
+    }
+
+    fun addSpecialFood(input: SpecialFoodInput) {
+        if (!SpecialFoodRules.canLogTo(Meal.SNACK) || !SpecialFoodRules.canSubmit(input)) return
+        val food = SpecialFoodRules.toFood(input, allFoods.map { it.id }.toSet())
+        customFoods.add(food)
+        logs[selectedDate] = selectedDay.copy(entries = selectedDay.entries + FoodLog(nextId++, food, input.grams, Meal.SNACK, OilLevel.ZERO, SaltLevel.ZERO))
+        persist()
+    }
+
+    fun updateSpecialFood(log: FoodLog, input: SpecialFoodInput) {
+        if (!SpecialFoodRules.canLogTo(log.meal) || !SpecialFoodRules.canSubmit(input)) return
+        val food = SpecialFoodRules.toFood(input, allFoods.map { it.id }.toSet() - log.food.id).copy(id = log.food.id)
+        logs[selectedDate] = selectedDay.copy(
+            entries = selectedDay.entries.map {
+                if (it.id == log.id) it.copy(food = food, grams = input.grams, oil = OilLevel.ZERO, salt = SaltLevel.ZERO) else it
+            },
+        )
+        val customIndex = customFoods.indexOfFirst { it.id == log.food.id }
+        if (customIndex >= 0) customFoods[customIndex] = food
         persist()
     }
 
@@ -728,7 +767,7 @@ private fun MealSection(meal: Meal, entries: List<FoodLog>, model: AppState) {
                 TextButton(onClick = { model.viewingNutritionLog = log }, contentPadding = PaddingValues(horizontal = 6.dp), modifier = Modifier.heightIn(min = 48.dp)) {
                     Text("${model.snapshot(log).caloriesKcal.toInt()} kcal · 详情", color = Ink, fontSize = 12.sp)
                 }
-                TextButton(onClick = { model.editing = log }, contentPadding = PaddingValues(horizontal = 7.dp), modifier = Modifier.heightIn(min = 48.dp)) { Text("编辑", color = Mint, fontSize = 14.sp) }
+                TextButton(onClick = { if (FoodKind.of(log.food) == FoodKind.SPECIAL) model.editingSpecial = log else model.editing = log }, contentPadding = PaddingValues(horizontal = 7.dp), modifier = Modifier.heightIn(min = 48.dp)) { Text("编辑", color = Mint, fontSize = 14.sp) }
                 TextButton(onClick = { model.confirmAction = "remove:${log.id}" }, contentPadding = PaddingValues(horizontal = 7.dp), modifier = Modifier.heightIn(min = 48.dp)) { Text("×", color = Muted, fontSize = 21.sp) }
             }
             if (log.id != entries.last().id) HorizontalDivider(color = Hairline)
@@ -891,7 +930,10 @@ private fun AddFoodDialog(model: AppState) {
     var categoryIndex by rememberSaveable { mutableIntStateOf(0) }
     val entryCategories = listOf("全部", "成品菜", "食材", "调料", "水果", "饮品", "补剂")
     val selectedCategory = entryCategories[categoryIndex]
-    val categoryFoods = model.allFoods.filter { food -> selectedCategory == "全部" || FoodKind.of(food).label == selectedCategory }
+    val categoryFoods = model.allFoods.filter { food ->
+        SpecialFoodRules.isSelectable(food, meal) &&
+            (selectedCategory == "全部" || FoodKind.of(food).label == selectedCategory)
+    }
     val mealHistoryFrequency = MealHistoryRules.frequency(model.entriesAllDates(), meal)
     val searchResults = FoodSearch.search(
         foods = categoryFoods,
@@ -949,6 +991,17 @@ private fun AddFoodDialog(model: AppState) {
                         Text("食物类别", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                         LargeChoiceRow(entryCategories, categoryIndex) { categoryIndex = it }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            if (meal == Meal.SNACK) {
+                                TextButton(
+                                    onClick = {
+                                        model.adding = false
+                                        model.quickAddFood = null
+                                        model.addingSpecial = true
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 8.dp),
+                                    modifier = Modifier.heightIn(min = 50.dp),
+                                ) { Text("+ 特殊食物", color = Alert, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+                            }
                             TextButton(
                                 onClick = { model.addingCustom = true },
                                 contentPadding = PaddingValues(horizontal = 8.dp),
@@ -971,10 +1024,11 @@ private fun AddFoodDialog(model: AppState) {
                     val preview = NutritionEngine.recordSnapshot(chosen!!, amount, oil, salt)
                     Column(
                         Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Text("餐次", color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                         LargeChoiceRow(Meal.entries.map { it.label }, Meal.entries.indexOf(meal)) { meal = Meal.entries[it] }
+                        val mealOptions = if (FoodKind.of(chosen!!) == FoodKind.SPECIAL) listOf(Meal.SNACK) else Meal.entries
+                        LargeChoiceRow(mealOptions.map { it.label }, mealOptions.indexOf(meal)) { meal = mealOptions[it] }
                         OutlinedTextField(
                             value = grams,
                             onValueChange = { grams = it.filter { c -> c.isDigit() || c == '.' } },
